@@ -1,0 +1,85 @@
+name: Backend Deploy to AWS EC2
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-and-deploy-backend:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v1
+      with:
+        aws-access-key-id: ${{ secrets.AWS_EC2_IAM_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_EC2_IAM_SECRET_ACCESS_KEY }}
+        aws-region: ${{ secrets.AWS_SES_REGION }}
+
+    - name: Get GitHub Actions IP
+      id: ip
+      run: |
+          IP=$(curl -s https://checkip.amazonaws.com)
+          echo "ipv4=$IP" >> $GITHUB_OUTPUT
+          echo "GitHub Actions IP: $IP"
+
+    - name: Add GitHub Actions IP to Security Group
+      run: |
+        aws ec2 authorize-security-group-ingress \
+          --group-id ${{ secrets.AWS_EC2_SECURITY_GROUP_ID }} \
+          --protocol tcp \
+          --port 22 \
+          --cidr ${{ steps.ip.outputs.ipv4 }}/32
+
+    - name: Copy backend to EC2
+      uses: appleboy/scp-action@v0.1.5
+      with:
+        host: ${{ secrets.AWS_EC2_HOST_INSTANCE_IP_ADDRESS }}
+        username: ${{ secrets.AWS_EC2_USER }}
+        key: ${{ secrets.AWS_EC2_DEPLOY_PEM_KEY }}
+        port: 22
+        source: "back_end/*"
+        target: "/home/ubuntu/all_student_records_com/"
+
+    - name: Install dependencies and restart PM2
+      uses: appleboy/ssh-action@v0.1.5
+      with:
+        host: ${{ secrets.AWS_EC2_HOST_INSTANCE_IP_ADDRESS }}
+        username: ${{ secrets.AWS_EC2_USER }}
+        key: ${{ secrets.AWS_EC2_DEPLOY_PEM_KEY }}
+        port: 22
+        script: |
+          export NVM_DIR="$HOME/.nvm"
+          [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+
+          # Install PM2 globally if missing
+          if ! command -v pm2 &> /dev/null; then
+            npm install -g pm2
+            # Register PM2 to start on reboot (only needed once)
+            sudo env PATH=$PATH:/usr/bin $(which pm2) startup systemd -u ubuntu --hp /home/ubuntu
+          fi
+
+          cd /home/ubuntu/all_student_records_com/back_end
+          npm install
+
+          # ✅ FIX 1: restart first, start if not found (correct order)
+          # ✅ FIX 2: --update-env on restart so .env changes are picked up
+          pm2 restart all_student_records_com_backend --update-env || \
+          pm2 start index.js \
+            --name all_student_records_com_backend \
+            --cwd /home/ubuntu/all_student_records_com/back_end
+
+          pm2 save
+
+    - name: Remove GitHub Actions IP from Security Group
+      if: always()
+      run: |
+        aws ec2 revoke-security-group-ingress \
+          --group-id ${{ secrets.AWS_EC2_SECURITY_GROUP_ID }} \
+          --protocol tcp \
+          --port 22 \
+          --cidr ${{ steps.ip.outputs.ipv4 }}/32

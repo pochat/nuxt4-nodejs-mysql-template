@@ -1,0 +1,13 @@
+// Not in use
+// Environment configuration helper
+const getEnvironmentConfig = () => {
+  const isDevelopment = process.env.NODE_ENV === 'development';
+
+  return {
+    isDevelopment,
+    frontendUrl: isDevelopment ? process.env.DEV_FRONTEND_URL : process.env.PROD_FRONTEND_URL,
+    backendUrl: isDevelopment ? process.env.DEV_BACKEND_URL : process.env.PROD_BACKEND_URL,
+  };
+};
+
+module.exports = { getEnvironmentConfig };

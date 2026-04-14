@@ -1,0 +1,9 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+:root {
+  --ui-primary: var(--color-blue-500);
+  --ui-neutral: var(--color-slate-500);
+}
+
+@variant dark (&:where(.dark, .dark *));

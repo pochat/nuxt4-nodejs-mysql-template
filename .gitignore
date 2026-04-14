@@ -1,0 +1,19 @@
+# Node modules
+back_end/node_modules/
+front_end/node_modules/
+
+# Environment files
+*.env
+
+# Nuxt / frontend build
+front_end/.nuxt/
+front_end/.output/
+front_end/dist/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
